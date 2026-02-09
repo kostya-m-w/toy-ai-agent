@@ -1,3 +1,7 @@
+from prompts import system_prompt
+from call_function import available_functions
+from call_function import call_function
+
 def main():
 #    print("Hello from boot-dev-ai-agent!")
     pass
@@ -34,10 +38,35 @@ args = parser.parse_args()
 
 messages = [types.Content(role="user", parts=[types.Part(text=args.user_prompt)])]
 
+config=types.GenerateContentConfig(
+    tools=[available_functions],
+    system_instruction=system_prompt
+)
 response = client.models.generate_content(
-    model='gemini-2.5-flash', contents=messages
+    model='gemini-2.5-flash',
+    contents=messages,
+    config=config
 )
 print(response.text)
+fcs = response.function_calls
+print(fcs)
+if not fcs is None and len(fcs) > 0:
+    for function_call in response.function_calls:
+        print(f"Calling function: {function_call.name}({function_call.args})")
+        function_call_result = call_function(function_call)
+        if function_call_result.parts is None or len(function_call_result.parts) == 0:
+            raise('function call result parts are empty')
+        if function_call_result.parts[0].function_response is None:
+            raise('function call response is empty')
+        if function_call_result.parts[0].function_response.response is None:
+            raise('function call response RESPONSE is empty')
+        if args.verbose:
+            print(f"-> {function_call_result.parts[0].function_response.response}")
+
+
+                                      
+
+
 if args.verbose:
     print(f"User prompt: {args.user_prompt}")
     print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
