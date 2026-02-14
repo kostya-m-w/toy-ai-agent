@@ -30,6 +30,7 @@ def call_function(function_call, verbose=False):
 
     function_to_call = function_map[function_name]
 
+    print(f"resolved_function_to_call: {function_name} ({function_to_call})")
     if function_to_call is None:
         return types.Content(
             role="tool",

@@ -9,35 +9,57 @@ from call_function import call_function
 
 def roll(args, client, config):
     messages = [types.Content(role="user", parts=[types.Part(text=args.user_prompt)])]
-    response = client.models.generate_content(
-        model='gemini-2.5-flash',
-        contents=messages,
-        config=config
-    )
-    print(response.text)
-    fcs = response.function_calls
-    print(fcs)
-    if not fcs is None and len(fcs) > 0:
-        for function_call in response.function_calls:
-            print(f"Calling function: {function_call.name}({function_call.args})")
-            function_call_result = call_function(function_call)
-            if function_call_result.parts is None or len(function_call_result.parts) == 0:
-                raise('function call result parts are empty')
-            if function_call_result.parts[0].function_response is None:
-                raise('function call response is empty')
-            if function_call_result.parts[0].function_response.response is None:
-                raise('function call response RESPONSE is empty')
+    for i in range(20):
+        print(f'iteration {i}')
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=messages,
+            config=config
+        )
+        fcs = response.function_calls
+        print(f"Function calls: {fcs}")
+        if not response.candidates is None:
+            for cand in response.candidates:
+                messages.append(cand.content)
+        function_responses = []
+        if fcs is None or len(fcs) == 0:
             if args.verbose:
-                print(f"-> {function_call_result.parts[0].function_response.response}")
+                print(f"User prompt: {args.user_prompt}")
+                print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
+                print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+            print(response.text)
+            exit(0)
+        else:
+            for function_call in response.function_calls:
+                function_call_result = call_function(function_call, verbose=args.verbose)
+                if function_call_result.parts is None or len(function_call_result.parts) == 0:
+                    raise('function call result parts are empty')
+                if function_call_result.parts[0].function_response is None:
+                    raise('function call response is empty')
+                if function_call_result.parts[0].function_response.response is None:
+                    raise('function call response RESPONSE is empty')
+                actual_result_data = function_call_result.parts[0].function_response.response
+                if args.verbose:
+                    print(f'Function Result: {actual_result_data}')
+                if not isinstance(actual_result_data, dict):
+                    actual_result_data = {"output": actual_result_data}
+                messages.append(
+                    types.Content(
+                        role="tool", # Use "tool" or "function" depending on your specific SDK version
+                        parts=[
+                            types.Part.from_function_response(
+                                name=function_call.name,
+                                response=actual_result_data
+                            )
+                        ]
+                    )
+                )
+                print(actual_result_data)
+
+    print(f"Loop limit({20}) count reached")
+    exit(1)
 
 
-                                          
-
-
-    if args.verbose:
-        print(f"User prompt: {args.user_prompt}")
-        print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
-        print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
 
 def main():
 #    print("Hello from boot-dev-ai-agent!")
@@ -60,6 +82,7 @@ def main():
     # Now we can access `args.user_prompt`
 
     roll(args, client, config)
+
 
 
 if __name__ == "__main__":
